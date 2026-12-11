@@ -1,0 +1,51 @@
+name: Bug report
+description: Something does not work as expected
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before opening a bug report, check `%LOCALAPPDATA%\Claude\logs\mcp.log`
+        and `mcp-server-computer-access.log` — they usually explain startup problems.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: Describe the actual behaviour, including the tool name and arguments.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Ask Claude to ...
+        2. Claude calls tool ...
+        3. ...
+    validations:
+      required: true
+
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Windows build, Node.js version, Claude Desktop version, computer-access version/commit.
+      placeholder: "Windows 11 26100, Node 22.14, Claude Desktop 19.9903.1.0, v0.1.0"
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: Paste the tail of `mcp.log` / `mcp-server-computer-access.log` (remove secrets).
+      render: text
