@@ -1,0 +1,47 @@
+{
+  "name": "computer-access",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MCP server that lets Claude Desktop control a Windows PC: run programs, press keys, type text, move/click the mouse, take screenshots and manage windows.",
+  "license": "MIT",
+  "author": "matesideprime-prog",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/matesideprime-prog/computer-access.git"
+  },
+  "homepage": "https://github.com/matesideprime-prog/computer-access#readme",
+  "bugs": {
+    "url": "https://github.com/matesideprime-prog/computer-access/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "claude",
+    "claude-desktop",
+    "windows",
+    "automation",
+    "computer-use"
+  ],
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "computer-access": "dist/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "dev": "npm run build && node dist/index.js",
+    "smoke": "node tests/smoke.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.3"
+  }
+}

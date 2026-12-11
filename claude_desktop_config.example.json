@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "computer-access": {
+      "command": "C:/Program Files/nodejs/node.exe",
+      "args": ["C:/path/to/computer-access/dist/index.js"]
+    }
+  }
+}
