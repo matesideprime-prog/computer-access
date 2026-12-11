@@ -1,6 +1,6 @@
 import { runPowerShell } from "./powershell.js";
 
-export const NATIVE_VERSION = "v2";
+export const NATIVE_VERSION = "v3";
 
 const csharp = String.raw`
 using System;
@@ -376,6 +376,126 @@ public static class Comp
         bool ok = SetForegroundWindow(h);
         if (attached) AttachThreadInput(fg, me, false);
         return ok;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+
+    [DllImport("user32.dll")]
+    public static extern bool MoveWindow(IntPtr hWnd, int X, int Y, int nWidth, int nHeight, bool bRepaint);
+    [DllImport("user32.dll")]
+    public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+    [DllImport("user32.dll")]
+    public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+
+    public static string WindowAction(long hwndValue, string action, int x, int y, int width, int height)
+    {
+        IntPtr hwnd = new IntPtr(hwndValue);
+        string a = action.ToLowerInvariant();
+        switch (a)
+        {
+            case "minimize": ShowWindow(hwnd, 6); return "minimized";
+            case "maximize": ShowWindow(hwnd, 3); return "maximized";
+            case "restore": ShowWindow(hwnd, 9); return "restored";
+            case "hide": ShowWindow(hwnd, 0); return "hidden";
+            case "show": ShowWindow(hwnd, 5); return "shown";
+            case "close":
+                PostMessage(hwnd, 0x0010, IntPtr.Zero, IntPtr.Zero);
+                return "close requested";
+            case "move":
+            {
+                RECT r;
+                GetWindowRect(hwnd, out r);
+                int w = width > 0 ? width : (r.Right - r.Left);
+                int h = height > 0 ? height : (r.Bottom - r.Top);
+                int nx = x < -100000 ? r.Left : x;
+                int ny = y < -100000 ? r.Top : y;
+                if (!MoveWindow(hwnd, nx, ny, w, h, true)) throw new Exception("MoveWindow failed");
+                return "moved/resized to " + nx + "," + ny + " " + w + "x" + h;
+            }
+            default:
+                throw new ArgumentException("Unknown window action: " + action);
+        }
+    }
+
+    public static string WindowRect(long hwndValue)
+    {
+        RECT r;
+        if (!GetWindowRect(new IntPtr(hwndValue), out r)) throw new Exception("GetWindowRect failed");
+        return r.Left + "," + r.Top + " " + (r.Right - r.Left) + "x" + (r.Bottom - r.Top);
+    }
+
+    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
+    internal class MMDeviceEnumeratorComObject { }
+
+    [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    internal interface IMMDeviceEnumerator
+    {
+        [PreserveSig] int EnumAudioEndpoints(int dataFlow, int dwStateMask, out IntPtr ppDevices);
+        [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice ppEndpoint);
+    }
+
+    [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    internal interface IMMDevice
+    {
+        [PreserveSig] int Activate(ref Guid iid, int dwClsCtx, IntPtr pActivationParams, [MarshalAs(UnmanagedType.IUnknown)] out object ppInterface);
+    }
+
+    [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    internal interface IAudioEndpointVolume
+    {
+        [PreserveSig] int RegisterControlChangeNotify(IntPtr pNotify);
+        [PreserveSig] int UnregisterControlChangeNotify(IntPtr pNotify);
+        [PreserveSig] int GetChannelCount(out uint pnChannelCount);
+        [PreserveSig] int SetMasterVolumeLevel(float fLevelDB, Guid pguidEventContext);
+        [PreserveSig] int SetMasterVolumeLevelScalar(float fLevel, Guid pguidEventContext);
+        [PreserveSig] int GetMasterVolumeLevel(out float pfLevelDB);
+        [PreserveSig] int GetMasterVolumeLevelScalar(out float pfLevel);
+        [PreserveSig] int SetChannelVolumeLevel(uint nChannel, float fLevelDB, Guid pguidEventContext);
+        [PreserveSig] int SetChannelVolumeLevelScalar(uint nChannel, float fLevel, Guid pguidEventContext);
+        [PreserveSig] int GetChannelVolumeLevel(uint nChannel, out float pfLevelDB);
+        [PreserveSig] int GetChannelVolumeLevelScalar(uint nChannel, out float pfLevel);
+        [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool bMute, Guid pguidEventContext);
+        [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool pbMute);
+    }
+
+    static IAudioEndpointVolume GetVolume()
+    {
+        IMMDeviceEnumerator enumerator = (IMMDeviceEnumerator)(new MMDeviceEnumeratorComObject());
+        IMMDevice device;
+        int hr = enumerator.GetDefaultAudioEndpoint(0, 1, out device);
+        if (hr != 0) throw new Exception("GetDefaultAudioEndpoint failed: 0x" + hr.ToString("X8"));
+        Guid iid = typeof(IAudioEndpointVolume).GUID;
+        object obj;
+        hr = device.Activate(ref iid, 23, IntPtr.Zero, out obj);
+        if (hr != 0) throw new Exception("Activate failed: 0x" + hr.ToString("X8"));
+        return (IAudioEndpointVolume)obj;
+    }
+
+    public static string VolumeGet()
+    {
+        IAudioEndpointVolume v = GetVolume();
+        float level;
+        bool mute;
+        v.GetMasterVolumeLevelScalar(out level);
+        v.GetMute(out mute);
+        return ((int)Math.Round(level * 100)) + "% " + (mute ? "muted" : "unmuted");
+    }
+
+    public static string VolumeSet(int percent)
+    {
+        if (percent < 0) percent = 0;
+        if (percent > 100) percent = 100;
+        IAudioEndpointVolume v = GetVolume();
+        v.SetMasterVolumeLevelScalar(percent / 100f, Guid.Empty);
+        return "volume set to " + percent + "%";
+    }
+
+    public static string VolumeMute(bool mute)
+    {
+        IAudioEndpointVolume v = GetVolume();
+        v.SetMute(mute, Guid.Empty);
+        return mute ? "muted" : "unmuted";
     }
 }
 `;

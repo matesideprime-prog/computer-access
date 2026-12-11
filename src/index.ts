@@ -7,6 +7,13 @@ import { dirname, isAbsolute, resolve } from "node:path";
 import { z } from "zod";
 import { psNative } from "./native.js";
 import { psQuote, runPowerShell } from "./powershell.js";
+import { registerFiles } from "./tools/files.js";
+import { registerNet } from "./tools/net.js";
+import { registerProcesses } from "./tools/processes.js";
+import { registerScreen } from "./tools/screen.js";
+import { registerSystem } from "./tools/system.js";
+import { registerUi } from "./tools/ui.js";
+import { registerWindows } from "./tools/windows.js";
 
 const MAX_TEXT = 40_000;
 
@@ -31,13 +38,18 @@ function normalizeCombo(spec: string): string {
 }
 
 const server = new McpServer(
-  { name: "computer-access", version: "0.1.0" },
+  { name: "computer-access", version: "0.2.0" },
   {
     instructions:
       "Tools for controlling a Windows computer. Use list_windows/focus_window to switch apps, " +
-      "press_keys and type_text to operate the focused app, mouse_move/mouse_click/scroll/mouse_drag " +
-      "for pointer actions, screenshot to see the screen, launch_app to start programs and run_command " +
-      "for shell tasks. Coordinates are absolute virtual-screen pixels.",
+      "ui_tree/ui_action to reliably click controls by name, press_keys and type_text to operate the focused app, " +
+      "mouse_move/mouse_click/scroll/mouse_drag for pointer actions, screenshot to see the screen (optionally a region), " +
+      "launch_app to start programs and run_command for shell tasks. " +
+      "file_* manage files on disk, process_* inspect and stop processes, window_action moves/closes windows, " +
+      "clipboard_* read and write the clipboard, system_info/screen_info/pixel_color inspect the machine, " +
+      "volume controls audio, notify shows toasts, http_request/download_file access the network, " +
+      "lock_screen and power_action (requires confirm=true) control the session. " +
+      "Coordinates are absolute virtual-screen pixels.",
   },
 );
 
@@ -318,9 +330,14 @@ server.registerTool(
   {
     title: "Screenshot",
     description:
-      "Capture the entire virtual screen (all monitors) and return it as a PNG image plus the coordinate mapping. " +
-      "The image may be downscaled; use the reported scale factor to convert image pixels back to screen coordinates.",
+      "Capture the screen (or a region) and return it as a PNG image plus the coordinate mapping. " +
+      "By default captures all monitors. The image may be downscaled; use the reported scale factor to convert " +
+      "image pixels back to screen coordinates.",
     inputSchema: {
+      x: z.number().int().optional().describe("Region left edge (screen coordinates)."),
+      y: z.number().int().optional().describe("Region top edge (screen coordinates)."),
+      width: z.number().int().min(1).optional().describe("Region width (requires x, y and height too)."),
+      height: z.number().int().min(1).optional().describe("Region height (requires x, y and width too)."),
       max_width: z
         .number()
         .int()
@@ -332,15 +349,19 @@ server.registerTool(
     },
     annotations: { readOnlyHint: true },
   },
-  async ({ max_width, save_path }) => {
+  async ({ x, y, width, height, max_width, save_path }) => {
     try {
       const maxW = max_width ?? 1568;
       const outPath = save_path ? expandPath(save_path) : "";
+      const hasRegion = x !== undefined && y !== undefined && width !== undefined && height !== undefined;
+      const regionBlock = hasRegion
+        ? `$left = ${x}; $top = ${y}; $srcW = ${width}; $srcH = ${height}`
+        : `$vs = [System.Windows.Forms.SystemInformation]::VirtualScreen
+$left = $vs.Left; $top = $vs.Top; $srcW = $vs.Width; $srcH = $vs.Height`;
       const script = `
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
-$vs = [System.Windows.Forms.SystemInformation]::VirtualScreen
-$srcW = $vs.Width; $srcH = $vs.Height
+${regionBlock}
 $maxW = ${maxW}
 $scale = 1.0
 if ($maxW -gt 0 -and $srcW -gt $maxW) { $scale = $maxW / $srcW }
@@ -350,7 +371,7 @@ if ($w -lt 1) { $w = 1 }
 if ($h -lt 1) { $h = 1 }
 $full = New-Object System.Drawing.Bitmap $srcW, $srcH
 $g1 = [System.Drawing.Graphics]::FromImage($full)
-$g1.CopyFromScreen($vs.Left, $vs.Top, 0, 0, $full.Size)
+$g1.CopyFromScreen($left, $top, 0, 0, $full.Size)
 $g1.Dispose()
 if ($w -ne $srcW -or $h -ne $srcH) {
     $bmp = New-Object System.Drawing.Bitmap $w, $h
@@ -367,7 +388,7 @@ New-Item -ItemType Directory -Force -Path $dir | Out-Null
 $path = Join-Path $dir ('shot-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '.png')
 $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
 $bmp.Dispose()
-$path + '|' + $vs.Left + '|' + $vs.Top + '|' + $srcW + '|' + $srcH + '|' + $w + '|' + $h
+$path + '|' + $left + '|' + $top + '|' + $srcW + '|' + $srcH + '|' + $w + '|' + $h
 `;
       const line = await psNative(script, 30_000);
       const [shotPath, leftStr, topStr, srcWStr, srcHStr, wStr, hStr] = line.trim().split("|");
@@ -408,6 +429,14 @@ $path + '|' + $vs.Left + '|' + $vs.Top + '|' + $srcW + '|' + $srcH + '|' + $w + 
 );
 
 async function main() {
+  registerFiles(server);
+  registerProcesses(server);
+  registerWindows(server);
+  registerScreen(server);
+  registerUi(server);
+  registerNet(server);
+  registerSystem(server);
+
   const transport = new StdioServerTransport();
   await server.connect(transport);
   console.error("computer-access is running");

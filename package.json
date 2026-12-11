@@ -1,8 +1,8 @@
 {
   "name": "computer-access",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "MCP server that lets Claude Desktop control a Windows PC: run programs, press keys, type text, move/click the mouse, take screenshots and manage windows.",
+  "description": "MCP server that lets Claude Desktop control a Windows PC: apps, files, processes, keyboard/mouse, UI Automation, clipboard, audio, network, screenshots and power.",
   "license": "MIT",
   "author": "matesideprime-prog",
   "repository": {
@@ -34,7 +34,8 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
     "dev": "npm run build && node dist/index.js",
-    "smoke": "node tests/smoke.mjs"
+    "smoke": "node tests/smoke.mjs",
+    "test:tools": "node tests/tools-test.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
