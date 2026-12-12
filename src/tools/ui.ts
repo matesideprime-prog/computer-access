@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { psNative } from "../native.js";
+import { assertProcessInputAllowed } from "../security.js";
 import { fail, ok, windowResolveLines } from "./common.js";
 
 const RESOLVE_SCHEMA = {
@@ -19,6 +20,15 @@ Add-Type -AssemblyName UIAutomationTypes
 $root = [System.Windows.Automation.AutomationElement]::FromHandle($h)
 if ($null -eq $root) { throw "No UI Automation element for $how" }
 `;
+}
+
+async function windowProcessName(hwnd?: number, pid?: number, title?: string): Promise<string> {
+  const lines = windowResolveLines({ hwnd, pid, title_contains: title });
+  const script = `${lines.join("\n")}
+if ($h -eq [IntPtr]::Zero) { throw "Window not found ($how)" }
+[Comp]::GetWindowProcess($h.ToInt64())
+`;
+  return (await psNative(script, 15_000)).trim();
 }
 
 export function registerUi(server: McpServer): void {
@@ -85,6 +95,7 @@ if ($count -eq 0) { "no elements" }
     async ({ hwnd, pid, title_contains, name, action, value, control_type, exact }) => {
       try {
         if (!hwnd && !pid && !title_contains) return fail(new Error("Provide hwnd, pid or title_contains."));
+        assertProcessInputAllowed(await windowProcessName(hwnd, pid, title_contains));
         const nameQ = JSON.stringify(name);
         const typeFilter = control_type
           ? `$wantType = 'ControlType.' + ${JSON.stringify(control_type)}`

@@ -2,7 +2,8 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { z } from "zod";
-import { expandPath, fail, ok, truncate } from "./common.js";
+import { assertPathAllowed, isReadDenied } from "../security.js";
+import { fail, ok, truncate } from "./common.js";
 
 const SKIP_DIRS = new Set(["node_modules", ".git", ".hg", ".svn", "dist", "build", ".next", ".cache", "target"]);
 
@@ -51,6 +52,7 @@ function* walk(root: string, recursive: boolean, maxDepth: number, hidden: boole
     for (const entry of entries) {
       if (!hidden && entry.name.startsWith(".")) continue;
       const full = join(dir, entry.name);
+      if (isReadDenied(full)) continue;
       let st;
       try {
         st = statSync(full);
@@ -91,7 +93,7 @@ export function registerFiles(server: McpServer): void {
     },
     async ({ path, offset, limit, numbered }) => {
       try {
-        const file = expandPath(path);
+        const file = assertPathAllowed(path, "read");
         const buf = readFileSync(file);
         if (looksBinary(buf)) throw new Error(`${file} looks like a binary file`);
         const lines = buf.toString("utf8").replace(/\r\n/g, "\n").split("\n");
@@ -120,7 +122,7 @@ export function registerFiles(server: McpServer): void {
     },
     async ({ path, content, append }) => {
       try {
-        const file = expandPath(path);
+        const file = assertPathAllowed(path, "write");
         mkdirSync(dirname(file), { recursive: true });
         writeFileSync(file, content, { encoding: "utf8", flag: append ? "a" : "w" });
         const bytes = Buffer.byteLength(content, "utf8");
@@ -150,7 +152,7 @@ export function registerFiles(server: McpServer): void {
     },
     async ({ path, pattern, recursive, max_depth, include_hidden, limit }) => {
       try {
-        const root = expandPath(path);
+        const root = assertPathAllowed(path, "read");
         const st = statSync(root);
         if (!st.isDirectory()) {
           return ok(`${root}\tfile\t${st.size} bytes\t${st.mtime.toISOString()}`);
@@ -194,7 +196,7 @@ export function registerFiles(server: McpServer): void {
     },
     async ({ path, pattern, include, max_results, ignore_case }) => {
       try {
-        const root = expandPath(path);
+        const root = assertPathAllowed(path, "read");
         const re = new RegExp(pattern, ignore_case ? "i" : "");
         const includeRe = include ? globToRegExp(include) : null;
         const max = max_results ?? 100;
@@ -246,7 +248,7 @@ export function registerFiles(server: McpServer): void {
     async ({ path, recursive, confirm }) => {
       try {
         if (!confirm) return fail(new Error("Refused: pass confirm=true to delete."));
-        const target = expandPath(path);
+        const target = assertPathAllowed(path, "write");
         if (!existsSync(target)) return fail(new Error(`Not found: ${target}`));
         const st = statSync(target);
         if (st.isDirectory() && !recursive) {

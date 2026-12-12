@@ -1,0 +1,28 @@
+{
+  "//": "Example security policy. Copy to %APPDATA%\\computer-access\\security.json or edit the generated file.",
+  "//2": "Every field is optional: missing fields and list entries are merged with the built-in safe defaults. The server never edits this file itself, so an AI tool cannot disable the sandbox.",
+  "sandbox": {
+    "enabled": true,
+    "powershell": "constrained",
+    "allowed_write_roots": ["C:\\Projects", "C:\\Users\\YourName\\AppData\\Local\\Temp", "C:\\Users\\YourName"],
+    "allow_writes_outside_roots": false,
+    "block_private_networks": true,
+    "allow_terminal_input": false,
+    "read_deny": [],
+    "write_deny": [],
+    "input_blocked_processes": []
+  },
+  "commands": {
+    "mode": "blocklist",
+    "allowed_prefixes": [],
+    "blocked_patterns": []
+  },
+  "apps": { "blocked": [] },
+  "processes": { "protected": [] },
+  "audit": {
+    "enabled": true,
+    "path": "C:\\Users\\YourName\\AppData\\Local\\computer-access\\audit.log",
+    "max_arg_chars": 2000
+  },
+  "rate_limit": { "max_calls_per_minute": 240 }
+}

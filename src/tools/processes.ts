@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { psNative } from "../native.js";
 import { psQuote } from "../powershell.js";
+import { assertProcessAllowed } from "../security.js";
 import { fail, ok } from "./common.js";
 
 export function registerProcesses(server: McpServer): void {
@@ -55,6 +56,11 @@ foreach ($p in $procs) {
       try {
         if (!confirm) return fail(new Error("Refused: pass confirm=true to kill a process."));
         if (!pid && !name) return fail(new Error("Provide pid or name."));
+        if (name) assertProcessAllowed(name);
+        if (pid) {
+          const processName = await psNative(`(Get-Process -Id ${pid} -ErrorAction Stop).ProcessName`, 10_000);
+          assertProcessAllowed(processName);
+        }
         const target = pid ? `-Id ${pid}` : `-Name ${psQuote(name!)}`;
         return ok(await psNative(`Stop-Process ${target} -Force -ErrorAction Stop; "killed ${pid ?? name}"`, 20_000));
       } catch (err) {

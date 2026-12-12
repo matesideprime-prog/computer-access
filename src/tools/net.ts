@@ -2,7 +2,8 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { z } from "zod";
-import { expandPath, fail, ok } from "./common.js";
+import { assertPathAllowed, safeFetch } from "../security.js";
+import { fail, ok } from "./common.js";
 
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"] as const;
 
@@ -26,12 +27,11 @@ export function registerNet(server: McpServer): void {
     async ({ url, method, headers, body, timeout_ms, max_chars }) => {
       try {
         const started = Date.now();
-        const res = await fetch(url, {
+        const res = await safeFetch(url, {
           method: method ?? "GET",
           headers,
           body: body && !["GET", "HEAD"].includes(method ?? "GET") ? body : undefined,
           signal: AbortSignal.timeout(timeout_ms ?? 30_000),
-          redirect: "follow",
         });
         const buffer = Buffer.from(await res.arrayBuffer());
         const type = res.headers.get("content-type") ?? "";
@@ -63,8 +63,8 @@ export function registerNet(server: McpServer): void {
     },
     async ({ url, path, timeout_ms }) => {
       try {
-        const target = expandPath(path);
-        const res = await fetch(url, { signal: AbortSignal.timeout(timeout_ms ?? 120_000), redirect: "follow" });
+        const target = assertPathAllowed(path, "write");
+        const res = await safeFetch(url, { signal: AbortSignal.timeout(timeout_ms ?? 120_000) });
         if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
         const buffer = Buffer.from(await res.arrayBuffer());
         mkdirSync(dirname(target), { recursive: true });

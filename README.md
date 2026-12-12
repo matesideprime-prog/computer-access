@@ -8,13 +8,15 @@ screenshots and switch windows.
 
 No native npm modules, no clipboard tricks: input is injected through Win32
 `SendInput`, and screenshots come from .NET `System.Drawing`. Everything runs
-as your own user — **there is no sandbox** (see [Security](#security)).
+as your own user behind a **policy sandbox** (dangerous commands, protected
+paths, terminal input and private networks are blocked), plus an optional
+**Windows Sandbox VM** for untrusted code. See [Security](#security).
 
 > Русская версия — [ниже](#computer-access-ru).
 
 ## Tools
 
-`computer-access` exposes 33 tools, grouped by area.
+`computer-access` exposes 34 tools, grouped by area.
 
 **Screen and input**
 
@@ -63,6 +65,13 @@ as your own user — **there is no sandbox** (see [Security](#security)).
 | `power_action` | Shutdown, restart, sleep, hibernate, log off (requires `confirm=true`) |
 | `wait` | Pause between UI actions |
 
+**Security**
+
+| Tool | What it does |
+|---|---|
+| `security_status` | Shows the active sandbox policy, protected paths, rate limit and recent audit entries |
+| `sandbox_run` | Runs PowerShell inside a disposable Windows Sandbox VM (needs the optional Windows feature) |
+
 ## Requirements
 
 - Windows 10 or 11
@@ -107,7 +116,7 @@ node scripts/register.mjs
 ```
 
 3. Fully quit Claude Desktop (tray → Quit) and start it again.
-4. The tools icon with `computer-access` (33 tools) appears in the chat.
+4. The tools icon with `computer-access` (34 tools) appears in the chat.
 
 Verify it started in `%LOCALAPPDATA%\Claude\logs\mcp.log` — a line like
 `[computer-access] Server started and connected successfully`.
@@ -139,20 +148,54 @@ Verify it started in `%LOCALAPPDATA%\Claude\logs\mcp.log` — a line like
 
 ## Security
 
-This server runs as your user and has **no sandbox**: `run_command` can run any
-command, `file_*` can touch any file you can, `power_action` can shut the machine
-down, and input tools control whatever window is focused. Destructive tools
-(`file_delete`, `process_kill`, `power_action`) refuse to act unless
+The server runs as your user. Two layers reduce the blast radius:
+
+**1. Policy sandbox (always on).** `src/security.ts` enforces:
+
+- PowerShell runs in `ConstrainedLanguage` mode, and destructive patterns
+  (disk formatting, service/user creation, registry edits, `Add-Type`,
+  download-and-execute, scheduled tasks, firewall changes, …) are rejected.
+- Paths like `.ssh`, `.aws`, `.gnupg`, browser profiles, Windows Credential
+  Manager, Claude configs and the repository `.git` are read-protected; writes
+  are limited to your home, `%TEMP%` and `C:\Projects` by default.
+- Keyboard/mouse/UI input is blocked while a terminal, UAC prompt or admin tool
+  is focused, so Claude cannot type into an elevated shell.
+- `http_request`/`download_file` block private, loopback, link-local and cloud
+  metadata addresses (SSRF protection).
+- Every tool call is rate-limited (240/min by default) and written to
+  `%LOCALAPPDATA%\computer-access\audit.log`.
+
+The policy lives in `%APPDATA%\computer-access\security.json` (a full example is
+in [`security.example.json`](security.example.json)). It is created on first run
+and **can only be changed on disk by you** — no tool can edit or disable it, so a
+prompt injection cannot turn the sandbox off. Call `security_status` to inspect
+the active policy and the audit tail.
+
+**2. Windows Sandbox (optional, for untrusted code).** `sandbox_run` executes a
+command inside a disposable Windows VM with networking, clipboard and devices off
+by default. Enable the Windows feature once (elevated PowerShell), then reboot:
+
+```powershell
+dism.exe /online /enable-feature /featurename:Containers-DisposableClientVM /all /norestart
+```
+
+Until the reboot the tool reports that the sandbox executable is missing.
+
+Destructive tools (`file_delete`, `process_kill`, `power_action`) still require
 `confirm=true`. Claude Desktop shows every tool call — check what it is about to
-do. Don't run it elevated unless you really need to. See [SECURITY.md](SECURITY.md).
+do. Don't run the server elevated unless a task really needs it. See
+[SECURITY.md](SECURITY.md) for the threat model, repository hardening and known
+limitations.
 
 ## Development
 
 ```powershell
-npm run build      # compile to dist/
-npm start          # run the server (stdio)
-npm run smoke      # tools list, a command, windows, screenshot
-node tests/tools-test.mjs   # exercises the v0.2 tools (files, audio, net, UIA…)
+npm run build          # compile to dist/
+npm start              # run the server (stdio)
+npm run smoke          # tools list, a command, windows, screenshot
+npm run test:tools     # exercises the functional tools (files, audio, net, UIA…)
+npm run test:security  # sandbox regression suite
+npm run check:secrets  # scan tracked files for leaked credentials
 node tests/input-test.mjs   # input test in an isolated window (Unicode)
 ```
 
@@ -166,7 +209,8 @@ otherwise the cached DLL is reused.
 MCP-сервер для Claude Desktop, который даёт Claude управление
 Windows-компьютером: программы и процессы, файлы, клавиатура и мышь, буфер
 обмена, звук, уведомления, сеть, UI Automation, скриншоты, переключение окон,
-блокировка и питание. Всего **33 инструмента** — полный список в таблицах выше.
+блокировка и питание, плюс инструменты песочницы. Всего **34 инструмента** —
+полный список в таблицах выше.
 
 ### Установка
 
@@ -209,11 +253,41 @@ node scripts/register.mjs
 
 ### Безопасность
 
-Сервер работает от твоего пользователя и **не имеет песочницы**. `run_command`
-выполняет любые команды, `file_*` работают с любыми доступными файлами,
-`power_action` выключает компьютер, инструменты ввода управляют активным окном.
-Опасные действия (`file_delete`, `process_kill`, `power_action`) выполняются
-только с `confirm=true`. Следи за тем, что Claude собирается сделать.
+Работают два уровня защиты.
+
+**Песочница политик (всегда включена).** PowerShell выполняется в режиме
+`ConstrainedLanguage`, опасные команды (форматирование дисков, создание
+пользователей и служб, правка реестра, `Add-Type`, скачивание-и-запуск,
+планировщик, брандмауэр и т. п.) блокируются. Защищены `.ssh`, `.aws`,
+`.gnupg`, профили браузеров, хранилище учётных данных Windows, конфиги Claude
+и `.git` репозитория. Запись по умолчанию разрешена только в домашнюю папку,
+`%TEMP%` и `C:\Projects`. Ввод с клавиатуры/мыши блокируется, когда в фокусе
+терминал, UAC или админ-утилита. Запросы к локальным и метаданным адресам
+блокируются (SSRF). Все вызовы пишутся в
+`%LOCALAPPDATA%\computer-access\audit.log` и ограничены по частоте.
+
+Политика лежит в `%APPDATA%\computer-access\security.json` (пример —
+[`security.example.json`](security.example.json)). Её можно менять только
+вручную на диске: ни один инструмент не может отключить песочницу, поэтому
+prompt injection этого не сделает. Инструмент `security_status` показывает
+активную политику и хвост аудита.
+
+**Windows Sandbox (опционально, для недоверенного кода).** `sandbox_run`
+выполняет команду в одноразовой виртуальной машине Windows без сети, буфера
+обмена и устройств (по умолчанию). Включи компонент Windows один раз в
+PowerShell от администратора и перезагрузись:
+
+```powershell
+dism.exe /online /enable-feature /featurename:Containers-DisposableClientVM /all /norestart
+```
+
+До перезагрузки инструмент будет сообщать, что исполняемый файл песочницы
+отсутствует.
+
+Опасные действия (`file_delete`, `process_kill`, `power_action`) по-прежнему
+требуют `confirm=true`. Следи за тем, что Claude собирается сделать. Не
+запускай сервер с правами администратора без необходимости. Подробности —
+в [SECURITY.md](SECURITY.md).
 
 ### Разработка
 
@@ -221,7 +295,9 @@ node scripts/register.mjs
 npm run build
 npm start
 npm run smoke
-node tests/tools-test.mjs
+npm run test:tools
+npm run test:security
+npm run check:secrets
 node tests/input-test.mjs
 ```
 

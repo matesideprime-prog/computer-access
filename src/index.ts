@@ -7,10 +7,23 @@ import { dirname, isAbsolute, resolve } from "node:path";
 import { z } from "zod";
 import { psNative } from "./native.js";
 import { psQuote, runPowerShell } from "./powershell.js";
+import {
+  SecurityError,
+  assertAppAllowed,
+  assertCommandAllowed,
+  assertCommandPathsAllowed,
+  assertPathAllowed,
+  assertProcessInputAllowed,
+  auditCall,
+  rateLimitOk,
+  security,
+} from "./security.js";
 import { registerFiles } from "./tools/files.js";
 import { registerNet } from "./tools/net.js";
 import { registerProcesses } from "./tools/processes.js";
+import { registerSandbox } from "./tools/sandbox.js";
 import { registerScreen } from "./tools/screen.js";
+import { registerSecurity } from "./tools/security.js";
 import { registerSystem } from "./tools/system.js";
 import { registerUi } from "./tools/ui.js";
 import { registerWindows } from "./tools/windows.js";
@@ -23,6 +36,9 @@ function ok(text: string): CallToolResult {
 
 function fail(err: unknown): CallToolResult {
   const message = err instanceof Error ? err.message : String(err);
+  if (err instanceof SecurityError) {
+    return { content: [{ type: "text", text: `Blocked by security policy: ${message}` }], isError: true };
+  }
   return { content: [{ type: "text", text: `Error: ${message}` }], isError: true };
 }
 
@@ -37,8 +53,19 @@ function normalizeCombo(spec: string): string {
   return s;
 }
 
+/** Refuses keyboard/mouse input into terminals, UAC and admin tools. */
+async function assertPointInputAllowed(x?: number, y?: number): Promise<void> {
+  if (!security.sandbox.enabled || security.sandbox.allow_terminal_input) return;
+  const script =
+    x !== undefined && y !== undefined
+      ? `[Comp]::ProcessAtPoint(${x}, ${y})`
+      : `[Comp]::GetForegroundProcess()`;
+  const processName = await psNative(script, 10_000);
+  assertProcessInputAllowed(processName);
+}
+
 const server = new McpServer(
-  { name: "computer-access", version: "0.2.0" },
+  { name: "computer-access", version: "0.3.0" },
   {
     instructions:
       "Tools for controlling a Windows computer. Use list_windows/focus_window to switch apps, " +
@@ -49,9 +76,55 @@ const server = new McpServer(
       "clipboard_* read and write the clipboard, system_info/screen_info/pixel_color inspect the machine, " +
       "volume controls audio, notify shows toasts, http_request/download_file access the network, " +
       "lock_screen and power_action (requires confirm=true) control the session. " +
+      "A security sandbox is active: dangerous commands, protected paths, terminals/UAC input and " +
+      "private-network requests are blocked, and every call is audited. Use security_status to inspect it. " +
+      "For untrusted code use sandbox_run, which executes inside a disposable Windows Sandbox VM. " +
       "Coordinates are absolute virtual-screen pixels.",
   },
 );
+
+// Audit and rate-limit every tool call, including tools that never throw.
+const originalRegisterTool = server.registerTool.bind(server) as any;
+(server as any).registerTool = (name: string, definition: any, handler: any) => {
+  const wrapped = async (...args: any[]) => {
+    if (!rateLimitOk()) {
+      auditCall({ tool: name, args: args[0], decision: "blocked", detail: "rate limit exceeded" });
+      return {
+        content: [{ type: "text", text: "Blocked by security policy: rate limit exceeded, try again later." }],
+        isError: true,
+      };
+    }
+    const started = Date.now();
+    try {
+      const result = await handler(...args);
+      const text = result?.content?.find((item: any) => item.type === "text")?.text ?? "";
+      const decision = result?.isError
+        ? text.includes("Blocked by security policy")
+          ? "blocked"
+          : "error"
+        : "ok";
+      auditCall({
+        tool: name,
+        args: args[0],
+        decision,
+        detail: decision === "ok" ? undefined : text.slice(0, 500),
+        durationMs: Date.now() - started,
+      });
+      return result;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      auditCall({
+        tool: name,
+        args: args[0],
+        decision: err instanceof SecurityError ? "blocked" : "error",
+        detail: message,
+        durationMs: Date.now() - started,
+      });
+      throw err;
+    }
+  };
+  return originalRegisterTool(name, definition, wrapped);
+};
 
 server.registerTool(
   "run_command",
@@ -69,9 +142,13 @@ server.registerTool(
   },
   async ({ command, cwd, timeout_ms }) => {
     try {
+      assertCommandAllowed(command);
+      assertCommandPathsAllowed(command);
       const dir = expandPath(cwd ?? homedir());
       const script = `Set-Location -LiteralPath ${psQuote(dir)}\n${command}\n`;
-      const res = await runPowerShell(script, timeout_ms ?? 60_000);
+      const res = await runPowerShell(script, timeout_ms ?? 60_000, {
+        languageMode: security.sandbox.enabled ? security.sandbox.powershell : "full",
+      });
       const parts = [
         `exit_code: ${res.exitCode}${res.timedOut ? " (timed out, killed)" : ""}`,
         `cwd: ${dir}`,
@@ -102,6 +179,7 @@ server.registerTool(
   },
   async ({ path, args, working_dir }) => {
     try {
+      assertAppAllowed(path);
       const target = path;
       const argPart = args ? ` -ArgumentList ${psQuote(args)}` : "";
       const wdPart = working_dir ? ` -WorkingDirectory ${psQuote(expandPath(working_dir))}` : "";
@@ -207,6 +285,7 @@ server.registerTool(
   },
   async ({ keys, repeat }) => {
     try {
+      await assertPointInputAllowed();
       const combo = normalizeCombo(keys);
       return ok(await psNative(`[Comp]::PressCombo(${psQuote(combo)}, ${repeat ?? 1})`, 20_000));
     } catch (err) {
@@ -228,6 +307,7 @@ server.registerTool(
   },
   async ({ text }) => {
     try {
+      await assertPointInputAllowed();
       return ok(await psNative(`[Comp]::TypeText(${psQuote(text)})`, 60_000));
     } catch (err) {
       return fail(err);
@@ -271,6 +351,7 @@ server.registerTool(
   },
   async ({ button, clicks, x, y }) => {
     try {
+      await assertPointInputAllowed(x, y);
       const move = x !== undefined && y !== undefined ? `[Comp]::MoveTo(${x}, ${y}); Start-Sleep -Milliseconds 60; ` : "";
       return ok(await psNative(`${move}[Comp]::Click(${psQuote(button ?? "left")}, ${clicks ?? 1})`, 20_000));
     } catch (err) {
@@ -315,6 +396,7 @@ server.registerTool(
   },
   async ({ from_x, from_y, to_x, to_y, button }) => {
     try {
+      await assertPointInputAllowed(from_x, from_y);
       const b = button ?? "left";
       return ok(
         await psNative(`[Comp]::Drag(${from_x}, ${from_y}, ${to_x}, ${to_y}, ${psQuote(b)})`, 30_000),
@@ -352,7 +434,7 @@ server.registerTool(
   async ({ x, y, width, height, max_width, save_path }) => {
     try {
       const maxW = max_width ?? 1568;
-      const outPath = save_path ? expandPath(save_path) : "";
+      const outPath = save_path ? assertPathAllowed(save_path, "write") : "";
       const hasRegion = x !== undefined && y !== undefined && width !== undefined && height !== undefined;
       const regionBlock = hasRegion
         ? `$left = ${x}; $top = ${y}; $srcW = ${width}; $srcH = ${height}`
@@ -436,6 +518,8 @@ async function main() {
   registerUi(server);
   registerNet(server);
   registerSystem(server);
+  registerSecurity(server);
+  registerSandbox(server);
 
   const transport = new StdioServerTransport();
   await server.connect(transport);

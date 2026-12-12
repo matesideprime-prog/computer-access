@@ -1,6 +1,6 @@
 import { runPowerShell } from "./powershell.js";
 
-export const NATIVE_VERSION = "v3";
+export const NATIVE_VERSION = "v4";
 
 const csharp = String.raw`
 using System;
@@ -423,6 +423,30 @@ public static class Comp
         RECT r;
         if (!GetWindowRect(new IntPtr(hwndValue), out r)) throw new Exception("GetWindowRect failed");
         return r.Left + "," + r.Top + " " + (r.Right - r.Left) + "x" + (r.Bottom - r.Top);
+    }
+
+    public static string GetWindowProcess(long hwndValue)
+    {
+        uint pid;
+        GetWindowThreadProcessId(new IntPtr(hwndValue), out pid);
+        if (pid == 0) return "";
+        try { return Process.GetProcessById((int)pid).ProcessName.ToLowerInvariant(); } catch { return ""; }
+    }
+
+    public static string GetForegroundProcess()
+    {
+        return GetWindowProcess(GetForegroundWindow().ToInt64());
+    }
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr WindowFromPoint(POINT point);
+
+    public static string ProcessAtPoint(int x, int y)
+    {
+        POINT p;
+        p.X = x;
+        p.Y = y;
+        return GetWindowProcess(WindowFromPoint(p).ToInt64());
     }
 
     [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]

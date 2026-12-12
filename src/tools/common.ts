@@ -1,6 +1,7 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { homedir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
+import { SecurityError } from "../security.js";
 import { psQuote } from "../powershell.js";
 
 export const MAX_TEXT = 40_000;
@@ -15,6 +16,9 @@ export function ok(text: string): CallToolResult {
 
 export function fail(err: unknown): CallToolResult {
   const message = err instanceof Error ? err.message : String(err);
+  if (err instanceof SecurityError) {
+    return { content: [{ type: "text", text: `Blocked by security policy: ${message}` }], isError: true };
+  }
   return { content: [{ type: "text", text: `Error: ${message}` }], isError: true };
 }
 

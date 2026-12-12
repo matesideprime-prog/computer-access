@@ -23,12 +23,21 @@ $OutputEncoding = [System.Text.Encoding]::UTF8
  * The script is written to a temporary .ps1 file with a UTF-8 BOM, so
  * Cyrillic and other non-ASCII text inside the script survives regardless
  * of the console code page.
+ *
+ * `languageMode: "constrained"` downgrades the session before running the
+ * body: Add-Type, arbitrary .NET calls and COM are rejected. The server's own
+ * native helper is NOT run through this path, only user `run_command` scripts.
  */
-export function runPowerShell(script: string, timeoutMs = 60_000): Promise<PsResult> {
+export function runPowerShell(
+  script: string,
+  timeoutMs = 60_000,
+  options: { languageMode?: "full" | "constrained" } = {},
+): Promise<PsResult> {
   return new Promise((resolve, reject) => {
     if (!existsSync(SCRIPT_DIR)) mkdirSync(SCRIPT_DIR, { recursive: true });
     const file = join(SCRIPT_DIR, `run-${randomUUID()}.ps1`);
-    writeFileSync(file, "\uFEFF" + PREAMBLE + script, "utf8");
+    const lock = options.languageMode === "constrained" ? "$ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'\n" : "";
+    writeFileSync(file, "\uFEFF" + PREAMBLE + lock + script, "utf8");
 
     const child = spawn(
       "powershell.exe",

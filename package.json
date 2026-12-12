@@ -1,6 +1,6 @@
 {
   "name": "computer-access",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "MCP server that lets Claude Desktop control a Windows PC: apps, files, processes, keyboard/mouse, UI Automation, clipboard, audio, network, screenshots and power.",
   "license": "MIT",
@@ -35,7 +35,10 @@
     "start": "node dist/index.js",
     "dev": "npm run build && node dist/index.js",
     "smoke": "node tests/smoke.mjs",
-    "test:tools": "node tests/tools-test.mjs"
+    "test:tools": "node tests/tools-test.mjs",
+    "test:security": "node tests/security-test.mjs",
+    "check:secrets": "node scripts/check-secrets.mjs",
+    "prepare": "node scripts/install-hooks.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
