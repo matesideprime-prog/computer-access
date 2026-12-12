@@ -1,7 +1,6 @@
 {
   "name": "computer-access",
-  "version": "0.4.0",
-  "private": true,
+  "version": "0.5.0",
   "description": "MCP server that lets Claude Desktop control a Windows PC: apps, files, processes, keyboard/mouse, UI Automation, clipboard, audio, network, screenshots and power.",
   "license": "MIT",
   "author": "matesideprime-prog",
@@ -24,6 +23,12 @@
   ],
   "type": "module",
   "main": "dist/index.js",
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "bin": {
     "computer-access": "dist/index.js"
   },
@@ -38,6 +43,8 @@
     "test:tools": "node tests/tools-test.mjs",
     "test:security": "node tests/security-test.mjs",
     "test:files": "node tests/files-extra-test.mjs",
+    "demo": "node scripts/demo.mjs",
+    "prepublishOnly": "npm run build",
     "check:secrets": "node scripts/check-secrets.mjs",
     "prepare": "node scripts/install-hooks.mjs"
   },

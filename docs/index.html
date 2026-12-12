@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>computer-access — управление Windows для Claude</title>
+    <meta
+      name="description"
+      content="MCP-сервер, который даёт Claude управление Windows: 42 инструмента, песочница, файлы, UI Automation, скриншоты. Внедрение и автоматизация под ключ."
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="/computer-access/">computer-access</a>
+      <nav>
+        <a href="#features">Возможности</a>
+        <a href="#pricing">Цены</a>
+        <a href="#faq">FAQ</a>
+        <a class="ghost" href="https://github.com/matesideprime-prog/computer-access">GitHub</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="hero-text">
+          <p class="eyebrow">MCP · Windows · 42 инструмента</p>
+          <h1>Claude управляет вашим Windows</h1>
+          <p class="lead">
+            Приложения, файлы, клавиатура и мышь, UI Automation, скриншоты, загрузки и
+            питание. Локальный сервер с песочницей, аудитом и опциональной Windows
+            Sandbox VM.
+          </p>
+          <div class="actions">
+            <a class="button primary" href="https://github.com/matesideprime-prog/computer-access">Открыть GitHub</a>
+            <a class="button" href="#pricing">Внедрение под ключ</a>
+          </div>
+          <ul class="facts">
+            <li><strong>42</strong> инструмента</li>
+            <li><strong>MIT</strong> ядро</li>
+            <li><strong>0</strong> нативных npm-модулей</li>
+          </ul>
+        </div>
+        <div class="hero-shot">
+          <img src="demo.png" alt="Claude открыл Калькулятор и посчитал 2+2" />
+          <p class="caption">Демо: сервер открыл Калькулятор и нажал 2+2=</p>
+        </div>
+      </section>
+
+      <section id="features">
+        <h2>Что умеет</h2>
+        <div class="grid">
+          <article>
+            <h3>Экран и ввод</h3>
+            <p>Скриншоты, окна, клики, перетаскивание, Unicode-текст и горячие клавиши.</p>
+          </article>
+          <article>
+            <h3>UI Automation</h3>
+            <p>Кнопки и поля по названию, а не по координатам — надёжнее и дешевле по токенам.</p>
+          </article>
+          <article>
+            <h3>Файлы</h3>
+            <p>Чтение, запись, поиск, перенос и копирование между папками, архивы и хеши.</p>
+          </article>
+          <article>
+            <h3>Сеть и загрузки</h3>
+            <p>HTTP-запросы и скачивание видео, установщиков и архивов прямо в нужную папку.</p>
+          </article>
+          <article>
+            <h3>Песочница</h3>
+            <p>Блокировка опасных команд, защита паролей и <code>.ssh</code>, аудит и лимиты.</p>
+          </article>
+          <article>
+            <h3>Windows Sandbox</h3>
+            <p>Одноразовая VM для недоверенного кода: без сети, буфера обмена и устройств.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="pricing">
+        <h2>Цены</h2>
+        <p class="section-lead">
+          Ядро бесплатное. Платите за результат: настройку, сценарии и коммерческую
+          Pro-версию.
+        </p>
+        <div class="cards">
+          <article class="card">
+            <h3>Установка</h3>
+            <p class="price">4 900 ₽</p>
+            <ul>
+              <li>Настройка на 1 ПК</li>
+              <li>Проверка безопасности</li>
+              <li>Подключение к Claude Desktop</li>
+              <li>30 дней поддержки</li>
+            </ul>
+            <a class="button" href="https://github.com/matesideprime-prog/computer-access/discussions">Заказать</a>
+          </article>
+          <article class="card featured">
+            <h3>Автоматизация</h3>
+            <p class="price">от 29 900 ₽</p>
+            <ul>
+              <li>До 5 сценариев</li>
+              <li>Файлы, Excel, браузер, 1С</li>
+              <li>Обучение и документация</li>
+              <li>60 дней поддержки</li>
+            </ul>
+            <a class="button primary" href="https://github.com/matesideprime-prog/computer-access/discussions">Обсудить задачу</a>
+          </article>
+          <article class="card">
+            <h3>Pro</h3>
+            <p class="price">1 490 ₽/год</p>
+            <ul>
+              <li>Несколько ПК</li>
+              <li>Планировщик и триггеры</li>
+              <li>RPA-рекордер и OCR</li>
+              <li>Приоритетная поддержка</li>
+            </ul>
+            <a class="button" href="https://github.com/matesideprime-prog/computer-access/blob/main/pro/README.md">Скоро</a>
+          </article>
+          <article class="card">
+            <h3>Поддержка</h3>
+            <p class="price">4 900 ₽/мес</p>
+            <ul>
+              <li>Ответ по SLA</li>
+              <li>Помощь с настройкой</li>
+              <li>Новые сценарии</li>
+              <li>Обновления Pro</li>
+            </ul>
+            <a class="button" href="https://github.com/matesideprime-prog/computer-access/discussions">Написать</a>
+          </article>
+        </div>
+      </section>
+
+      <section id="faq">
+        <h2>Вопросы</h2>
+        <details>
+          <summary>Это безопасно?</summary>
+          <p>
+            Сервер работает локально под вашим пользователем и не выходит в сеть. Опасные
+            команды, защищённые папки, ввод в терминалы и UAC блокируются; всё пишется в
+            аудит. Для недоверенного кода есть Windows Sandbox VM.
+          </p>
+        </details>
+        <details>
+          <summary>Нужен ли API-ключ?</summary>
+          <p>
+            Нет. Нужен только Claude Desktop с поддержкой MCP и Node.js 20+.
+          </p>
+        </details>
+        <details>
+          <summary>Можно ли перенести файлы и скачать видео?</summary>
+          <p>
+            Да. <code>file_move</code>, <code>file_copy</code> и <code>download_file</code>
+            работают с любой папкой, куда у вас есть доступ на запись.
+          </p>
+        </details>
+        <details>
+          <summary>Что входит в бесплатную версию?</summary>
+          <p>
+            Все 42 инструмента ядра под MIT. Pro добавляет мульти-ПК, планировщик, RPA,
+            OCR и корпоративные функции.
+          </p>
+        </details>
+      </section>
+    </main>
+
+    <footer>
+      <p>
+        <a href="https://github.com/matesideprime-prog/computer-access">GitHub</a> ·
+        <a href="https://glama.ai/mcp/servers/matesideprime-prog/computer-access">Glama</a> ·
+        <a href="https://github.com/matesideprime-prog/computer-access/blob/main/SECURITY.md">Security</a>
+      </p>
+      <p>MIT core · коммерческая поддержка и Pro · 2026</p>
+    </footer>
+  </body>
+</html>
