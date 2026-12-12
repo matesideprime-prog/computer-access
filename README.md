@@ -20,10 +20,10 @@ Inspect the tool list and quality score on
 Automation by element name, Core Audio, files and archives, network and power,
 with an audit log and a sandbox you cannot disable from a tool call.
 
-![Demo: Claude opened Calculator, pressed 2 + 2 = and got 4](docs/demo.png)
+![Demo: Claude opened Calculator, pressed 2 + 2 = and got 4](docs/demo.gif)
 
 *Recorded by `npm run demo`: the server launched Calculator, sent the keys and
-captured the window — no manual steps.*
+captured the window — no manual steps. Static frame: [docs/demo.png](docs/demo.png).*
 
 - Docs and pricing: https://matesideprime-prog.github.io/computer-access/
 - 42 tools · Windows 10/11 · MIT core · Node.js 20+ · no native modules
@@ -241,7 +241,7 @@ After changing the C# helper in `src/native.ts`, bump `NATIVE_VERSION`,
 otherwise the cached DLL is reused.
 
 ```powershell
-npm run demo            # opens Calculator, does 2+2=, saves docs/demo.png
+npm run demo            # opens Calculator, does 2+2=, writes docs/demo.gif + .png
 ```
 
 ## Commercial support and Pro

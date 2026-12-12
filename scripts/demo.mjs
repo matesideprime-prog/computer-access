@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Records the README demo screenshot: opens Calculator, types 2+2=, captures the
-// window to docs/demo.png and closes it. Safe to run repeatedly.
+// Records the README demo: opens Calculator, types 2+2=, and captures the window
+// as an animated GIF (docs/demo.gif) plus a final PNG (docs/demo.png).
+// Safe to run repeatedly.
 //
 // Usage:
 //   npm run build
@@ -8,17 +9,22 @@
 //
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
+import gifenc from "gifenc";
+import pngjs from "pngjs";
+const { GIFEncoder, applyPalette, quantize } = gifenc;
+const { PNG } = pngjs;
 
 const yes = process.argv.includes("--yes");
-const outPath = resolve("docs", "demo.png");
+const pngPath = resolve("docs", "demo.png");
+const gifPath = resolve("docs", "demo.gif");
 
 if (!yes) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   const answer = await rl.question(
-    "Демо откроет Калькулятор, нажмёт 2+2= и сделает скриншот окна в docs/demo.png. Продолжить? [y/N] ",
+    "Демо откроет Калькулятор, нажмёт 2+2= и запишет docs/demo.gif и docs/demo.png. Продолжить? [y/N] ",
   );
   rl.close();
   if (!/^y(es)?$/i.test(answer.trim())) {
@@ -77,14 +83,19 @@ try {
   }
 
   await call("window_action", { action: "restore", hwnd });
-  await call("focus_window", { hwnd });
-  await wait(500);
-
-  for (const key of ["2", "shift+equal", "2", "enter"]) {
-    await call("press_keys", { keys: key });
-    await wait(180);
+  let focused = false;
+  for (let attempt = 1; attempt <= 5 && !focused; attempt++) {
+    try {
+      await call("focus_window", { hwnd });
+      focused = true;
+    } catch (err) {
+      console.warn(`focus attempt ${attempt} failed: ${err.message}`);
+      await wait(600);
+    }
   }
-  await wait(500);
+  if (!focused) console.warn("Could not explicitly focus the window; relying on the launch focus.");
+  await call("window_action", { action: "move", hwnd, x: 80, y: 80, width: 380, height: 620 });
+  await wait(700);
 
   const rectText = textOf(await call("window_action", { action: "get", hwnd }));
   console.log(rectText);
@@ -92,9 +103,41 @@ try {
   if (numbers.length < 4) throw new Error(`Cannot parse window rect: ${rectText}`);
   const [x, y, width, height] = numbers;
 
-  mkdirSync(dirname(outPath), { recursive: true });
-  await call("screenshot", { x, y, width, height, save_path: outPath, max_width: 0 });
-  console.log(`\nDemo screenshot saved: ${outPath}`);
+  const frames = [];
+  async function grab(delay) {
+    const res = await call("screenshot", { x, y, width, height, max_width: 0 });
+    const image = res.content.find((c) => c.type === "image");
+    if (!image) throw new Error("screenshot returned no image");
+    frames.push({ png: PNG.sync.read(Buffer.from(image.data, "base64")), delay });
+  }
+
+  await grab(900);
+  for (const [key, delay] of [
+    ["2", 500],
+    ["shift+equal", 500],
+    ["2", 500],
+    ["enter", 1800],
+  ]) {
+    await call("press_keys", { keys: key });
+    await wait(220);
+    await grab(delay);
+  }
+
+  mkdirSync(dirname(pngPath), { recursive: true });
+  const last = frames[frames.length - 1];
+  writeFileSync(pngPath, PNG.sync.write(last.png));
+
+  const gif = GIFEncoder();
+  for (const { png, delay } of frames) {
+    const palette = quantize(png.data, 256);
+    const index = applyPalette(png.data, palette);
+    gif.writeFrame(index, png.width, png.height, { palette, delay });
+  }
+  gif.finish();
+  writeFileSync(gifPath, gif.bytes());
+
+  console.log(`\nDemo GIF: ${gifPath}`);
+  console.log(`Demo screenshot: ${pngPath}`);
 } finally {
   try {
     if (hwnd) await call("window_action", { action: "close", hwnd });
