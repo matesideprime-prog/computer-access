@@ -20,6 +20,14 @@ Inspect the tool list and quality score on
 Automation by element name, Core Audio, files and archives, network and power,
 with an audit log and a sandbox you cannot disable from a tool call.
 
+![Demo: Claude opened Calculator, pressed 2 + 2 = and got 4](docs/demo.png)
+
+*Recorded by `npm run demo`: the server launched Calculator, sent the keys and
+captured the window — no manual steps.*
+
+- Docs and pricing: https://matesideprime-prog.github.io/computer-access/
+- 42 tools · Windows 10/11 · MIT core · Node.js 20+ · no native modules
+
 > Русская версия — [ниже](#computer-access-ru).
 
 ## Tools
@@ -232,6 +240,27 @@ node tests/input-test.mjs   # input test in an isolated window (Unicode)
 After changing the C# helper in `src/native.ts`, bump `NATIVE_VERSION`,
 otherwise the cached DLL is reused.
 
+```powershell
+npm run demo            # opens Calculator, does 2+2=, saves docs/demo.png
+```
+
+## Commercial support and Pro
+
+The core is MIT and stays free. Paid work happens around it:
+
+- **Setup** — install, connect to Claude Desktop, review the security policy.
+- **Automation** — custom scenarios for files, Excel, the browser, 1C, CRM.
+- **Pro** — multi-PC dashboard, scheduler and triggers, RPA recorder, OCR,
+  audit export. Offline signed licenses, no phone-home. Skeleton and license
+  tooling: [`pro/`](pro/README.md).
+- **Support** — response SLA, updates, new scenarios.
+
+The pricing page lives in [`docs/`](docs/) and is published at
+https://matesideprime-prog.github.io/computer-access/. Start a
+[discussion](https://github.com/matesideprime-prog/computer-access/discussions)
+to discuss a task. Pro code stays outside this MIT repository and is licensed
+separately.
+
 ---
 
 ## computer-access (RU)
@@ -345,6 +374,22 @@ npm run test:security
 npm run check:secrets
 node tests/input-test.mjs
 ```
+
+### Поддержка и Pro
+
+Ядро под MIT остаётся бесплатным. Платная работа — вокруг него:
+
+- **Установка под ключ** — настройка, подключение к Claude Desktop, аудит безопасности.
+- **Автоматизация** — сценарии для файлов, Excel, браузера, 1С и CRM.
+- **Pro** — панель нескольких ПК, планировщик и триггеры, RPA-рекордер, OCR,
+  экспорт аудита. Офлайн-лицензии с подписью, без обращений домой. Скелет и
+  инструменты лицензий: [`pro/`](pro/README.md).
+- **Поддержка** — SLA, обновления, новые сценарии.
+
+Страница с ценами: https://matesideprime-prog.github.io/computer-access/.
+Задачу можно обсудить в
+[Discussions](https://github.com/matesideprime-prog/computer-access/discussions).
+Код Pro живёт отдельно от MIT-репозитория и лицензируется отдельно.
 
 ## License
 
