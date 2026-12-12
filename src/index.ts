@@ -65,7 +65,7 @@ async function assertPointInputAllowed(x?: number, y?: number): Promise<void> {
 }
 
 const server = new McpServer(
-  { name: "computer-access", version: "0.3.0" },
+  { name: "computer-access", version: "0.4.0" },
   {
     instructions:
       "Tools for controlling a Windows computer. Use list_windows/focus_window to switch apps, " +

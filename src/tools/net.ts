@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { z } from "zod";
 import { assertPathAllowed, safeFetch } from "../security.js";
 import { fail, ok } from "./common.js";
@@ -54,16 +54,24 @@ export function registerNet(server: McpServer): void {
     "download_file",
     {
       title: "Download file",
-      description: "Download a URL to a local file (creates parent directories).",
+      description:
+        "Download a URL to a local file, or into a folder (then the remote file name is used). " +
+        "Parent directories are created. Use it to save generated media, installers or archives anywhere you have write access.",
       inputSchema: {
         url: z.string().url().describe("Absolute http(s) URL."),
-        path: z.string().min(1).describe("Destination file path (absolute or ~-relative)."),
+        path: z.string().min(1).describe("Destination file path or folder (absolute or ~-relative)."),
         timeout_ms: z.number().int().min(1000).max(600_000).optional().describe("Timeout, default 120000."),
       },
+      annotations: { openWorldHint: true },
     },
     async ({ url, path, timeout_ms }) => {
       try {
-        const target = assertPathAllowed(path, "write");
+        let target = assertPathAllowed(path, "write");
+        if (existsSync(target) && statSync(target).isDirectory()) {
+          target = join(target, remoteName(url));
+        } else if (/[\\/]$/.test(path.trim())) {
+          target = join(target, remoteName(url));
+        }
         const res = await safeFetch(url, { signal: AbortSignal.timeout(timeout_ms ?? 120_000) });
         if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
         const buffer = Buffer.from(await res.arrayBuffer());
@@ -75,4 +83,19 @@ export function registerNet(server: McpServer): void {
       }
     },
   );
+}
+
+function remoteName(url: string): string {
+  try {
+    const parsed = new URL(url);
+    const name = basename(decodeURIComponent(parsed.pathname));
+    if (name && name !== "/" && name !== ".") return sanitizeName(name);
+    return sanitizeName(parsed.hostname) || "download.bin";
+  } catch {
+    return "download.bin";
+  }
+}
+
+function sanitizeName(name: string): string {
+  return name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_").replace(/[. ]+$/, "") || "download.bin";
 }

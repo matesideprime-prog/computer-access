@@ -16,7 +16,7 @@ paths, terminal input and private networks are blocked), plus an optional
 
 ## Tools
 
-`computer-access` exposes 35 tools, grouped by area.
+`computer-access` exposes 42 tools, grouped by area.
 
 **Screen and input**
 
@@ -46,11 +46,17 @@ paths, terminal input and private networks are blocked), plus an optional
 | `process_list` | Processes by memory: pid, name, RAM, start time, window |
 | `process_kill` | Terminates a process (requires `confirm=true`) |
 | `file_read` | Reads text files with offset/limit and line numbers |
-| `file_write` | Creates/overwrites/appends UTF-8 files |
+| `file_write` | Creates/overwrites/appends UTF-8 files, creating parent folders |
 | `file_list` | Lists directories with glob, recursion and hidden files |
 | `file_search` | Regex search inside files (ripgrep-style) |
+| `file_move` | Moves or renames a file/folder between any two allowed locations |
+| `file_copy` | Copies a file/folder (also between disks) |
+| `file_mkdir` | Creates a folder and missing parents |
+| `file_info` | Size, type and timestamps of a file/folder |
+| `file_hash` | SHA-256/512, SHA-1 or MD5 checksum |
+| `file_zip` / `file_unzip` | Compress a file/folder to .zip or extract an archive |
 | `file_delete` | Deletes files/folders (requires `confirm=true`) |
-| `download_file` | Downloads a URL to disk |
+| `download_file` | Downloads a URL to a file or folder (creates parent dirs) |
 
 **System and network**
 
@@ -116,7 +122,7 @@ node scripts/register.mjs
 ```
 
 3. Fully quit Claude Desktop (tray → Quit) and start it again.
-4. The tools icon with `computer-access` (35 tools) appears in the chat.
+4. The tools icon with `computer-access` (42 tools) appears in the chat.
 
 Verify it started in `%LOCALAPPDATA%\Claude\logs\mcp.log` — a line like
 `[computer-access] Server started and connected successfully`.
@@ -132,6 +138,8 @@ Verify it started in `%LOCALAPPDATA%\Claude\logs\mcp.log` — a line like
 - "Find every TODO in this folder"
 - "Mute the sound, set the volume to 30 and show a notification"
 - "Download this URL to my Downloads folder"
+- "Move every .mp4 from Downloads to D:\Movies and rename them by date"
+- "Zip the project folder and put the archive on the Desktop"
 
 ## How it works
 
@@ -171,6 +179,19 @@ and **can only be changed on disk by you** — no tool can edit or disable it, s
 prompt injection cannot turn the sandbox off. Call `security_status` to inspect
 the active policy and the audit tail.
 
+To let Claude write to every disk and user folder (moving/copying files between
+folders, saving generated apps and videos where you ask), set
+`sandbox.allow_writes_outside_roots` to `true` in that file. System directories,
+Startup, scheduled tasks, credential stores and the repo `.git` stay write-protected
+unless you remove them from `write_deny` yourself. Destructive tools still require
+`confirm=true`.
+
+Claude Desktop asks for tool approval itself — that prompt is client-side and no
+server can switch it off. Choose **Always allow** once for this server (or for the
+safe tools) and the confirmations stop; read-only tools are marked with
+`readOnlyHint`, and only `file_delete`, `process_kill` and `power_action` ask for an
+explicit `confirm=true`.
+
 **2. Windows Sandbox (optional, for untrusted code).** `sandbox_run` executes a
 command inside a disposable Windows VM with networking, clipboard and devices off
 by default. Enable the Windows feature once (elevated PowerShell), then reboot:
@@ -194,6 +215,7 @@ npm run build          # compile to dist/
 npm start              # run the server (stdio)
 npm run smoke          # tools list, a command, windows, screenshot
 npm run test:tools     # exercises the functional tools (files, audio, net, UIA…)
+npm run test:files     # move/copy/mkdir/hash/zip/unzip/download regression
 npm run test:security  # sandbox regression suite
 npm run check:secrets  # scan tracked files for leaked credentials
 node tests/input-test.mjs   # input test in an isolated window (Unicode)
@@ -209,7 +231,7 @@ otherwise the cached DLL is reused.
 MCP-сервер для Claude Desktop, который даёт Claude управление
 Windows-компьютером: программы и процессы, файлы, клавиатура и мышь, буфер
 обмена, звук, уведомления, сеть, UI Automation, скриншоты, переключение окон,
-блокировка и питание, плюс инструменты песочницы. Всего **35 инструментов** —
+блокировка и питание, плюс инструменты песочницы. Всего **42 инструмента** —
 полный список в таблицах выше.
 
 ### Установка
@@ -272,6 +294,20 @@ node scripts/register.mjs
 prompt injection этого не сделает. Инструмент `security_status` показывает
 активную политику и хвост аудита.
 
+Чтобы Claude мог писать на любой диск и в любую пользовательскую папку
+(переносить и копировать файлы между папками, сохранять созданные приложения и
+видео туда, куда вы скажете), поставьте `sandbox.allow_writes_outside_roots` в
+`true` в этом файле. Системные папки, автозагрузка, планировщик, хранилища
+паролей и `.git` репозитория остаются защищёнными от записи, пока вы сами не
+уберёте их из `write_deny`. Опасные действия по-прежнему требуют
+`confirm=true`.
+
+Claude Desktop сам спрашивает разрешение на инструменты — это настройка
+клиента, сервер не может её отключить. Выберите **Always allow** один раз для
+этого сервера (или для безопасных инструментов), и подтверждения прекратятся;
+инструменты только для чтения помечены `readOnlyHint`, а явный `confirm=true`
+спрашивают только `file_delete`, `process_kill` и `power_action`.
+
 **Windows Sandbox (опционально, для недоверенного кода).** `sandbox_run`
 выполняет команду в одноразовой виртуальной машине Windows без сети, буфера
 обмена и устройств (по умолчанию). Включи компонент Windows один раз в
@@ -296,6 +332,7 @@ npm run build
 npm start
 npm run smoke
 npm run test:tools
+npm run test:files
 npm run test:security
 npm run check:secrets
 node tests/input-test.mjs
