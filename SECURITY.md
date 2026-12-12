@@ -37,8 +37,11 @@ Implemented in `src/security.ts`; the policy is loaded once at startup.
   `.git-credentials`, `.npmrc`, Windows Credential Manager/Crypto/Protect,
   browser profiles, wallet data, Claude configs and this repository's `.git` are
   blocked. Writes are limited to `sandbox.allowed_write_roots` (home, `%TEMP%`,
-  `C:\Projects` by default) and never allowed into system directories, Startup,
-  scheduled-task storage or the credential stores.
+  `C:\Projects` by default) unless `sandbox.allow_writes_outside_roots` is set to
+  `true`; even then system directories, Startup, scheduled-task storage, the
+  credential stores and the repository `.git` stay write-protected via
+  `write_deny`. Tools such as `file_move`, `file_copy`, `file_mkdir`, `file_zip`,
+  `file_unzip` and `download_file` operate within the same rules.
 - **Input guard.** Keyboard, mouse, `type_text` and UI Automation actions are
   refused while the foreground window belongs to a terminal, UAC prompt, Task
   Manager, registry editor, disk tool or similar administrative surface. This

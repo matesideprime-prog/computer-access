@@ -1,7 +1,20 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+  cpSync,
+  createReadStream,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { z } from "zod";
+import { psQuote, runPowerShell } from "../powershell.js";
 import { assertPathAllowed, isReadDenied } from "../security.js";
 import { fail, ok, truncate } from "./common.js";
 
@@ -73,6 +86,15 @@ function looksBinary(buf: Buffer): boolean {
     if (buf[i] === 0) return true;
   }
   return false;
+}
+
+/** If the destination is an existing folder (or ends with a separator), put the source inside it. */
+function resolveTarget(source: string, destination: string): string {
+  if (/[\\/]$/.test(destination)) return join(destination, basename(source));
+  if (existsSync(destination) && statSync(destination).isDirectory()) {
+    return join(destination, basename(source));
+  }
+  return destination;
 }
 
 export function registerFiles(server: McpServer): void {
@@ -256,6 +278,220 @@ export function registerFiles(server: McpServer): void {
         }
         rmSync(target, { recursive: recursive ?? false, force: true });
         return ok(`deleted ${target}`);
+      } catch (err) {
+        return fail(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "file_move",
+    {
+      title: "Move or rename file",
+      description:
+        "Move or rename a file or folder. `destination` can be a new path or an existing folder " +
+        "(then the source name is kept). Parent directories are created. Pass overwrite=true to replace an existing target.",
+      inputSchema: {
+        path: z.string().min(1).describe("Source path."),
+        destination: z.string().min(1).describe("New path or existing destination folder."),
+        overwrite: z.boolean().optional().describe("Replace an existing target (default false)."),
+      },
+      annotations: { destructiveHint: true },
+    },
+    async ({ path, destination, overwrite }) => {
+      try {
+        const src = assertPathAllowed(path, "write");
+        if (!existsSync(src)) throw new Error(`Not found: ${src}`);
+        const dst = resolveTarget(src, assertPathAllowed(destination, "write"));
+        if (src.toLowerCase() === dst.toLowerCase()) throw new Error("source and destination are the same");
+        if (existsSync(dst)) {
+          if (!overwrite) throw new Error(`Destination exists: ${dst}. Pass overwrite=true to replace it.`);
+          rmSync(dst, { recursive: true, force: true });
+        }
+        mkdirSync(dirname(dst), { recursive: true });
+        try {
+          renameSync(src, dst);
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code !== "EXDEV") throw err;
+          cpSync(src, dst, { recursive: true, force: true });
+          rmSync(src, { recursive: true, force: true });
+        }
+        return ok(`moved ${src}\n   -> ${dst}`);
+      } catch (err) {
+        return fail(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "file_copy",
+    {
+      title: "Copy file or folder",
+      description:
+        "Copy a file or folder. `destination` can be a new path or an existing folder. " +
+        "Parent directories are created. Pass overwrite=true to replace an existing target.",
+      inputSchema: {
+        path: z.string().min(1).describe("Source path."),
+        destination: z.string().min(1).describe("New path or existing destination folder."),
+        overwrite: z.boolean().optional().describe("Replace an existing target (default false)."),
+      },
+    },
+    async ({ path, destination, overwrite }) => {
+      try {
+        const src = assertPathAllowed(path, "read");
+        if (!existsSync(src)) throw new Error(`Not found: ${src}`);
+        const dst = resolveTarget(src, assertPathAllowed(destination, "write"));
+        if (src.toLowerCase() === dst.toLowerCase()) throw new Error("source and destination are the same");
+        if (existsSync(dst)) {
+          if (!overwrite) throw new Error(`Destination exists: ${dst}. Pass overwrite=true to replace it.`);
+          rmSync(dst, { recursive: true, force: true });
+        }
+        mkdirSync(dirname(dst), { recursive: true });
+        cpSync(src, dst, { recursive: true, force: true });
+        return ok(`copied ${src}\n   -> ${dst}`);
+      } catch (err) {
+        return fail(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "file_mkdir",
+    {
+      title: "Create folder",
+      description: "Create a folder and any missing parents. Does nothing if it already exists.",
+      inputSchema: {
+        path: z.string().min(1).describe("Folder path (absolute or ~-relative)."),
+      },
+    },
+    async ({ path }) => {
+      try {
+        const dir = assertPathAllowed(path, "write");
+        mkdirSync(dir, { recursive: true });
+        return ok(`folder ready: ${dir}`);
+      } catch (err) {
+        return fail(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "file_info",
+    {
+      title: "File information",
+      description: "Show whether a path is a file or folder, its size, timestamps and attributes.",
+      inputSchema: {
+        path: z.string().min(1).describe("File or folder path."),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ path }) => {
+      try {
+        const target = assertPathAllowed(path, "read");
+        const st = statSync(target);
+        const kind = st.isDirectory() ? "folder" : st.isFile() ? "file" : "other";
+        return ok(
+          [
+            target,
+            `type: ${kind}`,
+            `size: ${st.size} bytes`,
+            `created: ${st.birthtime.toISOString()}`,
+            `modified: ${st.mtime.toISOString()}`,
+            `accessed: ${st.atime.toISOString()}`,
+            `mode: ${(st.mode & 0o777).toString(8)}`,
+          ].join("\n"),
+        );
+      } catch (err) {
+        return fail(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "file_hash",
+    {
+      title: "Hash file",
+      description: "Compute a checksum of a file (sha256 by default).",
+      inputSchema: {
+        path: z.string().min(1).describe("File path."),
+        algorithm: z.enum(["sha256", "sha512", "sha1", "md5"]).optional().describe("Hash algorithm (default sha256)."),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ path, algorithm }) => {
+      try {
+        const file = assertPathAllowed(path, "read");
+        const st = statSync(file);
+        if (!st.isFile()) throw new Error(`${file} is not a file`);
+        const hash = createHash(algorithm ?? "sha256");
+        let bytes = 0;
+        for await (const chunk of createReadStream(file)) {
+          const buf = chunk as Buffer;
+          hash.update(buf);
+          bytes += buf.length;
+        }
+        return ok(`${algorithm ?? "sha256"} ${hash.digest("hex")}  ${file}\n${bytes} bytes`);
+      } catch (err) {
+        return fail(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "file_zip",
+    {
+      title: "Create zip archive",
+      description: "Compress a file or folder into a .zip archive.",
+      inputSchema: {
+        path: z.string().min(1).describe("File or folder to compress."),
+        destination: z.string().min(1).describe("Archive path (a .zip extension is added automatically)."),
+        overwrite: z.boolean().optional().describe("Replace an existing archive (default false)."),
+      },
+    },
+    async ({ path, destination, overwrite }) => {
+      try {
+        const src = assertPathAllowed(path, "read");
+        if (!existsSync(src)) throw new Error(`Not found: ${src}`);
+        let dst = resolveTarget(src, assertPathAllowed(destination, "write"));
+        if (!/\.zip$/i.test(dst)) dst += ".zip";
+        if (existsSync(dst) && !overwrite) {
+          throw new Error(`Destination exists: ${dst}. Pass overwrite=true to replace it.`);
+        }
+        mkdirSync(dirname(dst), { recursive: true });
+        const r = await runPowerShell(
+          `Compress-Archive -LiteralPath ${psQuote(src)} -DestinationPath ${psQuote(dst)} -Force`,
+          300_000,
+        );
+        if (r.exitCode !== 0) throw new Error(r.stderr.trim() || `Compress-Archive failed (exit ${r.exitCode})`);
+        return ok(`zipped ${src}\n   -> ${dst} (${statSync(dst).size} bytes)`);
+      } catch (err) {
+        return fail(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "file_unzip",
+    {
+      title: "Extract zip archive",
+      description: "Extract a .zip archive into a folder.",
+      inputSchema: {
+        path: z.string().min(1).describe("Archive path."),
+        destination: z.string().min(1).describe("Folder to extract into (created if missing)."),
+      },
+    },
+    async ({ path, destination }) => {
+      try {
+        const zip = assertPathAllowed(path, "read");
+        if (!existsSync(zip)) throw new Error(`Not found: ${zip}`);
+        const dir = assertPathAllowed(destination, "write");
+        mkdirSync(dir, { recursive: true });
+        const r = await runPowerShell(
+          `Expand-Archive -LiteralPath ${psQuote(zip)} -DestinationPath ${psQuote(dir)} -Force`,
+          300_000,
+        );
+        if (r.exitCode !== 0) throw new Error(r.stderr.trim() || `Expand-Archive failed (exit ${r.exitCode})`);
+        return ok(`extracted ${zip}\n   -> ${dir}`);
       } catch (err) {
         return fail(err);
       }
