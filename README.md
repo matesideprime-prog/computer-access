@@ -102,12 +102,25 @@ captured the window — no manual steps. Static frame: [docs/demo.png](docs/demo
 
 ## Install
 
+From source:
+
 ```powershell
 git clone https://github.com/matesideprime-prog/computer-access.git
 cd computer-access
 npm install
 npm run build
 ```
+
+No npm account? Install the prebuilt release tarball (Node.js 20+):
+
+```powershell
+Invoke-WebRequest https://github.com/matesideprime-prog/computer-access/releases/download/v0.5.0/computer-access-0.5.0.tgz -OutFile computer-access.tgz
+npm install -g .\computer-access.tgz
+```
+
+The npm package is `computer-access`, so after publishing the one-liner will be
+`npx computer-access`. For the global tarball install, use
+`"command": "computer-access"` in the Claude config below.
 
 ## Connect to Claude Desktop
 
@@ -129,6 +142,9 @@ npm run build
   }
 }
 ```
+
+With the global tarball install, use `"command": "computer-access"` and no
+`args`. Then continue with the register script or restart Claude.
 
 Or let the script do it (it finds both config locations, updates the entry and
 keeps a `.bak`):
