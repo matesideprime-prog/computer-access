@@ -1,6 +1,7 @@
 # computer-access
 
 [![build](https://github.com/matesideprime-prog/computer-access/actions/workflows/build.yml/badge.svg)](https://github.com/matesideprime-prog/computer-access/actions/workflows/build.yml)
+[![Glama score](https://glama.ai/mcp/servers/matesideprime-prog/computer-access/badges/score.svg)](https://glama.ai/mcp/servers/matesideprime-prog/computer-access)
 
 An MCP server for **Claude Desktop** that lets Claude control a Windows PC:
 launch apps, press keys, type Unicode text, move/click/drag the mouse, take
@@ -11,6 +12,13 @@ No native npm modules, no clipboard tricks: input is injected through Win32
 as your own user behind a **policy sandbox** (dangerous commands, protected
 paths, terminal input and private networks are blocked), plus an optional
 **Windows Sandbox VM** for untrusted code. See [Security](#security).
+
+Inspect the tool list and quality score on
+[Glama](https://glama.ai/mcp/servers/matesideprime-prog/computer-access).
+
+**Why this one:** 42 tools instead of a screenshot loop — real Win32 input, UI
+Automation by element name, Core Audio, files and archives, network and power,
+with an audit log and a sandbox you cannot disable from a tool call.
 
 > Русская версия — [ниже](#computer-access-ru).
 
