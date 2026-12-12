@@ -16,7 +16,7 @@ paths, terminal input and private networks are blocked), plus an optional
 
 ## Tools
 
-`computer-access` exposes 34 tools, grouped by area.
+`computer-access` exposes 35 tools, grouped by area.
 
 **Screen and input**
 
@@ -116,7 +116,7 @@ node scripts/register.mjs
 ```
 
 3. Fully quit Claude Desktop (tray → Quit) and start it again.
-4. The tools icon with `computer-access` (34 tools) appears in the chat.
+4. The tools icon with `computer-access` (35 tools) appears in the chat.
 
 Verify it started in `%LOCALAPPDATA%\Claude\logs\mcp.log` — a line like
 `[computer-access] Server started and connected successfully`.
@@ -209,7 +209,7 @@ otherwise the cached DLL is reused.
 MCP-сервер для Claude Desktop, который даёт Claude управление
 Windows-компьютером: программы и процессы, файлы, клавиатура и мышь, буфер
 обмена, звук, уведомления, сеть, UI Automation, скриншоты, переключение окон,
-блокировка и питание, плюс инструменты песочницы. Всего **34 инструмента** —
+блокировка и питание, плюс инструменты песочницы. Всего **35 инструментов** —
 полный список в таблицах выше.
 
 ### Установка
